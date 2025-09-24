@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>View Estimater-Subham</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root{--accent:#0d6efd}
+    body{background:#f8f9fa;transition:.2s}
+    body.dark{background:#121212;color:#e8e8e8}
+    .card{border-radius:12px}
+    .small-muted{font-size:.85rem;color:#6c757d}
+    .heatcell{width:18px;height:18px;margin:2px;border-radius:3px}
+    #log{max-height:160px;overflow:auto}
+    .clickable{cursor:pointer}
+    a.link-small{font-size:.85rem}
+  </style>
+  <style>
+/* 🔹 Responsive Tweaks Only */
+@media (max-width: 992px) {
+  .d-flex { flex-direction: column !important; gap: 10px; }
+  .d-flex > * { width: 100% !important; }
+}
+
+@media (max-width: 768px) {
+  h2 { font-size: 1.5rem; }
+  h6 { font-size: 1rem; }
+  .card { margin-bottom: 15px; }
+  table { font-size: 0.9rem; }
+  .btn, .form-control { font-size: 0.9rem; }
+  .progress { height: 16px; }
+}
+
+@media (max-width: 576px) {
+  .container { padding: 10px; }
+  table { font-size: 0.8rem; }
+  .btn, .form-control { font-size: 0.85rem; padding: 6px 8px; }
+  .progress { height: 14px; }
+  .row > [class*="col-"] { flex: 0 0 100%; max-width: 100%; }
+  .d-flex.justify-content-between { flex-direction: column; align-items: flex-start !important; }
+  #userSelect { margin-bottom: 6px; }
+}
+</style>
+
+</head>
+<body>
+<div class="container py-4">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h3>View Estimator</h3>
+    <div>
+      <select id="userSelect" class="form-select d-inline w-auto me-2"></select>
+      <button class="btn btn-outline-primary btn-sm me-1" onclick="openLogin()">Switch / Add User</button>
+      <button class="btn btn-outline-secondary btn-sm" onclick="toggleDark()">🌙</button>
+    </div>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-lg-3">
+      <div class="card p-3 shadow-sm">
+        <h6>Videos</h6>
+        <div class="mb-2">
+          <input id="newVideoName" class="form-control form-control-sm mb-1" placeholder="New video name">
+          <input id="newVideoLink" class="form-control form-control-sm mb-1" placeholder="Optional video link (URL)">
+          <input id="newVideoTarget" type="number" class="form-control form-control-sm mb-1" placeholder="Per-video target (optional)">
+          <div class="d-flex gap-1">
+            <button class="btn btn-sm btn-primary w-100" onclick="createVideo()">Add Video</button>
+          </div>
+        </div>
+
+        <select id="videoSelect" class="form-select mb-2" onchange="switchVideo(this.value)"></select>
+        <div class="mb-2">Set / Edit per-video target:</div>
+        <div class="input-group mb-2">
+          <input id="videoTargetInput" type="number" class="form-control form-control-sm" placeholder="Target for selected video">
+          <button class="btn btn-sm btn-outline-secondary" onclick="setVideoTarget()">Set</button>
+        </div>
+
+        <hr>
+        <h6>Global Monthly Target</h6>
+        <div class="input-group mb-2">
+          <input id="globalTargetInput" type="number" class="form-control form-control-sm" placeholder="Global monthly target (manual)">
+          <button class="btn btn-sm btn-outline-success" onclick="setGlobalTarget()">Set</button>
+        </div>
+        <div class="mb-2 small-muted">Current global target: <strong id="globalTargetDisplay">—</strong></div>
+
+        <hr>
+        <h6>Quick Actions</h6>
+        <button class="btn btn-sm btn-warning w-100 mb-1" onclick="pickRandom()">🎲 Random Person</button>
+        <button class="btn btn-sm btn-danger w-100 mb-1" onclick="resetToday()">Reset Today's Views</button>
+        <button class="btn btn-sm btn-info w-100" onclick="cleanupArchive()">🧹 Archive old (&gt;30d)</button>
+      </div>
+
+      <div class="card p-3 mt-3 shadow-sm">
+        <h6>Settings & Themes</h6>
+        <label class="form-label">Accent color</label>
+        <input type="color" id="accentColor" class="form-control form-control-sm mb-2" onchange="setAccent(this.value)">
+        <label class="form-label">Custom theme</label>
+        <select id="themePreset" class="form-select form-select-sm" onchange="applyPreset(this.value)">
+          <option value="default">Default</option>
+          <option value="green">Green</option>
+          <option value="red">Red</option>
+          <option value="purple">Purple</option>
+        </select>
+      </div>
+
+    </div>
+
+    <div class="col-lg-9">
+      <!-- top row: add person, filters -->
+<div class="card p-3 shadow-sm mb-3">
+  <form id="personForm" class="row g-2 align-items-center">
+    <div class="col-md-3">
+      <input id="personName" class="form-control" placeholder="Person name" required>
+    </div>
+    <div class="col-md-3">
+      <input id="videoLink" class="form-control" placeholder="Video name or link (optional)">
+    </div>
+    <div class="col-md-2 d-flex align-items-center">
+      <div class="form-check me-2">
+        <input class="form-check-input" type="radio" name="deviceRadio" id="devicePhone" value="Phone" checked>
+        <label class="form-check-label" for="devicePhone">Phone</label>
+      </div>
+      <div class="form-check">
+        <input class="form-check-input" type="radio" name="deviceRadio" id="deviceLaptop" value="Laptop">
+        <label class="form-check-label" for="deviceLaptop">Laptop</label>
+      </div>
+    </div>
+    <div class="col-md-2">
+      <input id="duration" class="form-control" placeholder="Duration (mm:ss)">
+    </div>
+    <div class="col-md-2 d-grid">
+      <button class="btn btn-primary">Add Person</button>
+    </div>
+
+    <div class="col-md-3 mt-2">
+      <input id="search" class="form-control form-control-sm" placeholder="Search..." oninput="render()">
+    </div>
+    <div class="col-md-3 mt-2">
+      <select id="filterCategory" class="form-select form-select-sm" onchange="render()">
+        <option value="">All categories</option>
+      </select>
+    </div>
+    <div class="col-md-3 mt-2">
+      <select id="filterDevice" class="form-select form-select-sm" onchange="render()">
+        <option value="">All devices</option>
+      </select>
+    </div>
+    <div class="col-md-3 mt-2 text-end small-muted">
+      Current user: <span id="currentUserName"></span>
+    </div>
+  </form>
+</div>
+
+
+      <!-- table and charts -->
+      <div class="card p-3 shadow-sm mb-3">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <h6 class="mb-0">People & Video Shares</h6>
+          <div>
+            <button class="btn btn-outline-secondary btn-sm me-1" onclick="showLeaderboard()">🏆 Leaderboard</button>
+            <button class="btn btn-outline-secondary btn-sm me-1" onclick="showCombinedChart()">📈 Combined Chart</button>
+            <button class="btn btn-outline-secondary btn-sm" onclick="exportCSV()">📑 CSV</button>
+          </div>
+        </div>
+
+        <div class="table-responsive">
+          <table class="table table-sm table-striped align-middle">
+            <thead><tr><th>Name</th><th>Video</th><th>Device</th><th>Duration</th><th>Total</th><th>Today</th><th>Goal</th><th>Actions</th></tr></thead>
+            <tbody id="peopleTable"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="col-md-6">
+          <div class="card p-3 shadow-sm mb-3">
+            <h6>📊 Individual Chart</h6>
+            <canvas id="personChart" height="160"></canvas>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="card p-3 shadow-sm mb-3">
+            <h6>📊 Combined Last 30 Days</h6>
+            <canvas id="combinedChart" height="160"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <div class="card p-3 shadow-sm mb-3">
+        <h6>📅 Heatmap (last 30 days)</h6>
+        <div id="heatmap" class="d-flex flex-wrap"></div>
+      </div>
+
+      <div class="card p-3 shadow-sm mb-3">
+        <h6>📜 Activity Log</h6>
+        <ul id="log" class="list-group list-group-flush"></ul>
+      </div>
+
+      <div class="card p-3 shadow-sm mb-3">
+        <h6>📌 Dashboard Summary & Targets</h6>
+        <div class="row mb-2">
+          <div class="col-md-3 text-center">Today<br><strong id="sumToday">0</strong></div>
+          <div class="col-md-3 text-center">Yesterday<br><strong id="sumYesterday">0</strong></div>
+          <div class="col-md-3 text-center">This Week<br><strong id="sumWeek">0</strong></div>
+          <div class="col-md-3 text-center">This Month<br><strong id="sumMonth">0</strong></div>
+        </div>
+        <hr>
+        <div class="mb-2">Global Monthly Target (manual): <strong id="globalProgressText">—</strong></div>
+        <div class="progress mb-2"><div id="globalProgressBar" class="progress-bar" role="progressbar" style="width:0%"></div></div>
+        <div class="small-muted">Suggested per day (to hit global target): <strong id="globalSuggested">—</strong></div>
+        <hr>
+        <div id="perVideoTargets"></div>
+      </div>
+
+    </div>
+  </div>
+
+</div>
+
+<!-- Login Modal (simple local auth) -->
+<div class="modal" tabindex="-1" id="loginModal">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header"><h5 class="modal-title">Local Login / Create User</h5><button type="button" class="btn-close" onclick="closeLogin()"></button></div>
+      <div class="modal-body">
+        <div class="mb-2">Username</div>
+        <input id="loginUser" class="form-control mb-2">
+        <div class="mb-2">Password (stored locally)</div>
+        <input id="loginPass" type="password" class="form-control mb-2">
+        <div class="form-check"><input id="autoCreate" class="form-check-input" type="checkbox"><label class="form-check-label">Auto-create user if not exists</label></div>
+      </div>
+      <div class="modal-footer"><button class="btn btn-primary" onclick="doLogin()">Login</button><button class="btn btn-secondary" onclick="closeLogin()">Close</button></div>
+    </div>
+  </div>
+</div>
+
+<!-- Advanced Footer -->
+<footer class="bg-light text-dark mt-2 pt-2 pb-2 border-top">
+  <div class="container">
+    <div class="row">
+    <div class="text-center small">
+      &copy; 2025 Subham. All rights reserved.
+    </div>
+  </div>
+</div>
+</footer>
+
+<!-- Optional: Bootstrap Icons CDN -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+
+<style>
+footer {transition: .3s;}
+body.dark footer {background:#1c1c1c; color:#ccc;}
+body.dark footer a {color:#ccc;}
+body.dark footer i {color:#ccc;}
+footer a:hover {text-decoration: underline;}
+</style>
+
+<script>
+// ----------------- Data model ------------------
+const LOCAL_KEY = 'vve_app_v2';
+let store = JSON.parse(localStorage.getItem(LOCAL_KEY)) || { users: {}, currentUser: null, globalTarget: null };
+let currentUser = store.currentUser;
+let currentVideo = null;
+let personChart, combinedChart;
+
+function saveStore(){ localStorage.setItem(LOCAL_KEY, JSON.stringify(store)); }
+
+function ensureUser(username){ if(!store.users[username]) store.users[username] = { password:'', videos:{}, settings:{accent:getComputedStyle(document.documentElement).getPropertyValue('--accent')||'#0d6efd', dark:false} }; }
+
+// ----------------- UI init ------------------
+function init(){
+  document.getElementById('accentColor').value = localStorage.getItem('vve_accent') || '#0d6efd';
+  setAccent(document.getElementById('accentColor').value, false);
+  refreshUserList();
+  bindHandlers();
+  if(!currentUser){ openLogin(); } else { const vids = Object.keys(store.users[currentUser].videos); if(vids.length) switchVideo(vids[0]); }
+  render();
+}
+
+function bindHandlers(){ document.getElementById('personForm').addEventListener('submit', e=>{ e.preventDefault(); addPersonFromForm(); }); }
+
+function openLogin(){ document.getElementById('loginModal').style.display='block'; }
+function closeLogin(){ document.getElementById('loginModal').style.display='none'; }
+
+function doLogin(){
+  const u = document.getElementById('loginUser').value.trim();
+  const p = document.getElementById('loginPass').value || '';
+  const auto = document.getElementById('autoCreate').checked;
+  if(!u) return alert('Enter username');
+  if(!store.users[u] && !auto) return alert('User not found. Check "Auto-create" to create new user.');
+  if(!store.users[u]){ store.users[u] = { password:p, videos:{}, settings:{accent:document.getElementById('accentColor').value,dark:false} }; }
+  else if(store.users[u].password && store.users[u].password !== p) return alert('Wrong password');
+  store.currentUser = u; currentUser = u; saveStore(); closeLogin(); refreshUserList();
+  const vids = Object.keys(store.users[currentUser].videos);
+  if(vids.length===0) createVideo('Default Video'); else switchVideo(vids[0]);
+  log('Logged in as '+currentUser);
+  render();
+}
+
+function refreshUserList(){ const sel = document.getElementById('userSelect'); sel.innerHTML=''; Object.keys(store.users).forEach(u=>{ const opt=document.createElement('option'); opt.value=u; opt.textContent=u; if(store.currentUser===u) opt.selected=true; sel.appendChild(opt); }); document.getElementById('userSelect').onchange = ()=>{ const v = document.getElementById('userSelect').value; store.currentUser=v; currentUser=v; saveStore(); render(); }; document.getElementById('currentUserName').textContent = currentUser || '—'; }
+
+// ----------------- Videos ------------------
+function createVideo(name){ name = name || document.getElementById('newVideoName').value.trim(); const link = document.getElementById('newVideoLink').value.trim(); const t = parseInt(document.getElementById('newVideoTarget').value) || null; if(!name) return alert('Video name required'); ensureUser(currentUser); const u = store.users[currentUser]; if(!u.videos[name]) u.videos[name] = { people:{}, archive:{}, created: new Date().toISOString(), link: link||'', target: t };
+  saveStore(); document.getElementById('newVideoName').value=''; document.getElementById('newVideoLink').value=''; document.getElementById('newVideoTarget').value=''; populateVideoSelect(); switchVideo(name); log('Created video: '+name);
+}
+
+function populateVideoSelect(){ const sel = document.getElementById('videoSelect'); sel.innerHTML=''; if(!currentUser) return; const vids = Object.keys(store.users[currentUser].videos); vids.forEach(v=>{ const o=document.createElement('option'); o.value=v; const info = store.users[currentUser].videos[v].link ? ' (link)' : ''; o.textContent=v+info; sel.appendChild(o); }); if(vids.length) sel.value = currentVideo || vids[0]; }
+
+function switchVideo(name){ if(!name) return; currentVideo = name; populateVideoSelect(); const vObj = store.users[currentUser].videos[currentVideo]; document.getElementById('videoTargetInput').value = vObj && vObj.target ? vObj.target : ''; render(); }
+
+function setVideoTarget(){ if(!currentUser||!currentVideo) return; const v = parseInt(document.getElementById('videoTargetInput').value) || null; store.users[currentUser].videos[currentVideo].target = v; saveStore(); render(); log('Set target for '+currentVideo+': '+v); }
+
+// ----------------- Global target ------------------
+function setGlobalTarget(){ const g = parseInt(document.getElementById('globalTargetInput').value) || null; store.globalTarget = g; saveStore(); document.getElementById('globalTargetDisplay').textContent = g || '—'; render(); log('Global target set: '+g); }
+
+// ----------------- People actions ------------------
+function addPersonFromForm(){ const name = document.getElementById('personName').value.trim(); if(!name) return; const videoLink = document.getElementById('videoLink').value.trim(); const device = document.querySelector('input[name="deviceRadio"]:checked').value;
+ const duration=document.getElementById('duration').value.trim(); addPerson(name, {videoLink, device, duration}); document.getElementById('personForm').reset(); }
+
+function addPerson(name, opts={}){ ensureUser(currentUser); const u=store.users[currentUser]; if(!u.videos[currentVideo]) createVideo(currentVideo||'Default Video'); const V=u.videos[currentVideo]; if(!V.people[name]) V.people[name] = { total:0, daily:{}, device:opts.device||'', duration:opts.duration||'', videoLink:opts.videoLink||'', note:'', category:'', lastUpdate:null };
+  saveStore(); render(); log('Added: '+name);
+}
+
+function addView(name, n=1){ const u=store.users[currentUser]; const V=u.videos[currentVideo]; const p=V.people[name]; if(!p) return; const today=todayStr(); p.total += n; p.daily[today] = (p.daily[today]||0)+n; p.lastUpdate = today; saveStore(); render(); log('+'+n+' for '+name); checkMilestones(name); }
+
+function quickAdd(name){ const num = prompt('Enter number of views to add:', '5'); if(num && !isNaN(num)) addView(name, parseInt(num)); }
+
+function editPerson(old){ const newName = prompt('Edit name', old); if(!newName || newName===old) return; const u=store.users[currentUser]; const V=u.videos[currentVideo]; V.people[newName]=V.people[old]; delete V.people[old]; saveStore(); render(); log('Renamed '+old+' → '+newName); }
+
+function deletePerson(name){ if(!confirm('Delete '+name+'?')) return; const u=store.users[currentUser]; const V=u.videos[currentVideo]; delete V.people[name]; saveStore(); render(); log('Deleted '+name); }
+
+// ----------------- Utilities ------------------
+function todayStr(){ return new Date().toISOString().split('T')[0]; }
+function daysAgoStr(n){ const d=new Date(); d.setDate(d.getDate()-n); return d.toISOString().split('T')[0]; }
+
+function checkMilestones(name){ const p = store.users[currentUser].videos[currentVideo].people[name]; const milestones = [50,100,500,1000,5000]; milestones.forEach(m=>{ if(p.total===m) alert('🎉 '+name+' hit '+m+' views!'); }); }
+
+function log(msg){ const ul=document.getElementById('log'); const li=document.createElement('li'); li.className='list-group-item'; li.textContent = new Date().toLocaleString()+' - '+msg; ul.prepend(li); }
+
+// ----------------- Render ------------------
+function populateCategories(){ const select=document.getElementById('filterCategory'); select.innerHTML='<option value="">All categories</option>'; if(!currentUser||!currentVideo) return; const people = store.users[currentUser].videos[currentVideo].people; const cats=new Set(); Object.values(people).forEach(p=>{ if(p.category) cats.add(p.category); }); cats.forEach(c=>{ const o=document.createElement('option'); o.value=c; o.textContent=c; select.appendChild(o); });
+  // devices
+  const dsel = document.getElementById('filterDevice'); dsel.innerHTML='<option value="">All devices</option>'; const devs=new Set(); Object.values(people).forEach(p=>{ if(p.device) devs.add(p.device); }); devs.forEach(d=>{ const o=document.createElement('option'); o.value=d; o.textContent=d; dsel.appendChild(o); }); }
+
+function render(){ refreshUserList(); populateVideoSelect(); document.getElementById('currentUserName').textContent = currentUser||'—';
+  const tbody=document.getElementById('peopleTable'); tbody.innerHTML=''; if(!currentUser||!currentVideo){ return; }
+  const u = store.users[currentUser]; const V = u.videos[currentVideo] || {people:{}}; const list = Object.keys(V.people).map(name=>({name, ...V.people[name]})); const q=document.getElementById('search').value.toLowerCase(); const catFilter=document.getElementById('filterCategory').value; const devFilter=document.getElementById('filterDevice').value;
+  // compute summary
+  let sumToday=0, sumYesterday=0, sumWeek=0, sumMonth=0;
+  list.forEach(p=>{ const t = p.daily[todayStr()]||0; sumToday+=t; const y = p.daily[daysAgoStr(1)]||0; sumYesterday+=y; for(let i=0;i<7;i++) sumWeek += p.daily[daysAgoStr(i)]||0; for(let i=0;i<30;i++) sumMonth += p.daily[daysAgoStr(i)]||0; });
+  document.getElementById('sumToday').textContent=sumToday; document.getElementById('sumYesterday').textContent=sumYesterday; document.getElementById('sumWeek').textContent=sumWeek; document.getElementById('sumMonth').textContent=sumMonth;
+
+  // filter
+  let filtered = list.filter(p=> p.name.toLowerCase().includes(q) || (p.videoLink||'').toLowerCase().includes(q)); if(catFilter) filtered = filtered.filter(p=>p.category===catFilter); if(devFilter) filtered = filtered.filter(p=>p.device===devFilter);
+  filtered.sort((a,b)=> b.total - a.total);
+  filtered.forEach(p=>{
+    const today = p.daily[todayStr()]||0; const goalText = store.users[currentUser].videos[currentVideo].target ? (store.users[currentUser].videos[currentVideo].target+'') : '—';
+    const tr=document.createElement('tr'); tr.innerHTML = `
+      <td>${p.name}<br><small class='small-muted'>${p.note||''}</small></td>
+      <td>${p.videoLink? ('<a class="link-small" href="'+p.videoLink+'" target="_blank">'+(p.videoLink.length>30? p.videoLink.slice(0,30)+'...':p.videoLink)+'</a>') : (currentVideo)}</td>
+      <td>${p.device||'—'}</td>
+      <td>${p.duration||'—'}</td>
+      <td>${p.total}</td>
+      <td>${today}</td>
+      <td>${goalText}</td>
+      <td>
+        <button class='btn btn-sm btn-success me-1' onclick="addView('${p.name}',1)">+1</button>
+        <button class='btn btn-sm btn-primary me-1' onclick="quickAdd('${p.name}')">+n</button>
+        <button class='btn btn-sm btn-info me-1' onclick="showPersonChart('${p.name}')">📊</button>
+        <button class='btn btn-sm btn-warning me-1' onclick="editPerson('${p.name}')">✏</button>
+        <button class='btn btn-sm btn-danger' onclick="deletePerson('${p.name}')">🗑</button>
+      </td>`;
+    tbody.appendChild(tr);
+  });
+  // dashboard targets
+  updateTargetsUI();
+  // charts & heatmap
+  showCombinedChart(); renderHeatmap();
+}
+
+// ----------------- Targets UI & calculations ------------------
+function updateTargetsUI(){ const display = document.getElementById('globalProgressText'); const bar = document.getElementById('globalProgressBar'); const g = store.globalTarget || null; if(!g){ display.textContent='No global target set'; bar.style.width='0%'; document.getElementById('globalSuggested').textContent='—'; } else {
+    // compute total across all videos for current user
+    let total=0; Object.values(store.users[currentUser].videos).forEach(V=>{ Object.values(V.people).forEach(p=> total += p.total); });
+    const pct = Math.min(100, Math.round((total/g)*100)); display.textContent = `${total} / ${g} (${pct}%)`; bar.style.width = pct+'%';
+    // days left this month (manual target — we still compute days left to suggest per day)
+    const daysLeft = daysLeftInMonth(); const remaining = Math.max(0, g-total); const perDay = daysLeft>0 ? Math.ceil(remaining / daysLeft) : remaining; document.getElementById('globalSuggested').textContent = (remaining<=0? 'Goal reached' : perDay + ' / day (days left: '+daysLeft+')');
+  }
+  // per-video targets list
+  const pv = document.getElementById('perVideoTargets'); pv.innerHTML=''; if(!currentUser) return; Object.keys(store.users[currentUser].videos).forEach(vn=>{ const V = store.users[currentUser].videos[vn]; const tgt = V.target || null; if(!tgt) return; // show only if target set
+    // compute total for this video
+    let total=0; Object.values(V.people).forEach(p=> total += p.total);
+    const pct = Math.min(100, Math.round((total/tgt)*100));
+    const daysLeft = daysLeftInMonth(); const remaining = Math.max(0, tgt-total); const perDay = daysLeft>0 ? Math.ceil(remaining / daysLeft) : remaining;
+    const div=document.createElement('div'); div.className='mb-2'; div.innerHTML = `<strong>${vn}</strong>: ${total} / ${tgt} (${pct}%)<div class='progress mt-1 mb-1'><div class='progress-bar' style='width:${pct}%'>${pct}%</div></div><div class='small-muted'>Suggested: ${remaining<=0? 'Reached' : perDay + ' / day (days left: '+daysLeft+')'}</div>`;
+    pv.appendChild(div);
+  }); }
+
+function daysLeftInMonth(){ const today = new Date(); const last = new Date(today.getFullYear(), today.getMonth()+1, 0); const diff = Math.ceil((last - today)/(1000*60*60*24)); return diff; }
+
+// ----------------- Charts ------------------
+function showPersonChart(name){ if(!currentUser||!currentVideo) return; const V = store.users[currentUser].videos[currentVideo]; if(!V.people[name]) return; const p = V.people[name]; const labels=[]; const dataArr=[]; for(let i=29;i>=0;i--){ const d=daysAgoStr(i); labels.push(d); dataArr.push(p.daily[d]||0); }
+  const ctx = document.getElementById('personChart').getContext('2d'); if(personChart) personChart.destroy(); personChart = new Chart(ctx, {type:'bar', data:{labels, datasets:[{label:name, data:dataArr, fill:false}]}, options:{responsive:true}});
+}
+
+function showCombinedChart(){ if(!currentUser||!currentVideo) return; const V=store.users[currentUser].videos[currentVideo]; const labels=[]; for(let i=29;i>=0;i--){ labels.push(daysAgoStr(i)); }
+  const datasets=[]; Object.keys(V.people).slice(0,8).forEach(name=>{ const arr=[]; for(let i=29;i>=0;i--){ arr.push(V.people[name].daily[daysAgoStr(i)]||0); } datasets.push({label:name, data:arr, fill:false, borderColor:randHsl()}); });
+  const ctx = document.getElementById('combinedChart').getContext('2d'); if(combinedChart) combinedChart.destroy(); combinedChart = new Chart(ctx, {type:'line', data:{labels, datasets}, options:{responsive:true}});
+}
+
+function randHsl(){ return 'hsl('+Math.floor(Math.random()*360)+',70%,40%)'; }
+
+// ----------------- Heatmap ------------------
+function renderHeatmap(){ const hm=document.getElementById('heatmap'); hm.innerHTML=''; if(!currentUser||!currentVideo) return; const V=store.users[currentUser].videos[currentVideo]; const sumByDate={}; for(let i=29;i>=0;i--){ const d=daysAgoStr(i); sumByDate[d]=0; }
+  Object.values(V.people).forEach(p=>{ Object.entries(p.daily).forEach(([d,v])=>{ if(d in sumByDate) sumByDate[d]+=v; }); });
+  const max = Math.max(...Object.values(sumByDate),1);
+  Object.keys(sumByDate).forEach(d=>{ const v=sumByDate[d]; const intensity = Math.round((v/max)*9); const el=document.createElement('div'); el.title=d+': '+v; el.className='heatcell'; el.style.background = 'rgba(13,110,253,'+(0.06+0.1*intensity)+')'; hm.appendChild(el); }); }
+
+// ----------------- Leaderboard ------------------
+function showLeaderboard(){ if(!currentUser||!currentVideo) return; const V=store.users[currentUser].videos[currentVideo]; const arr=Object.keys(V.people).map(n=>({name:n,total:V.people[n].total})).sort((a,b)=>b.total-a.total); alert('🏆 Leaderboard\n'+arr.slice(0,10).map((p,i)=> (i+1)+'. '+p.name+' - '+p.total+' views').join('\n'));
+}
+
+// ----------------- Exports / Import ------------------
+function exportUserBackup(){ if(!currentUser) return alert('Login first'); const data = JSON.stringify(store.users[currentUser],null,2); const blob=new Blob([data],{type:'application/json'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=(currentUser||'user')+'-vve-backup.json'; a.click(); }
+function importBackup(evt){ const file=evt.target.files[0]; if(!file) return; const r=new FileReader(); r.onload=function(e){ try{ const obj=JSON.parse(e.target.result); store.users[document.getElementById('userSelect').value] = obj; saveStore(); refreshUserList(); render(); alert('Imported'); }catch(err){ alert('Invalid file'); } }; r.readAsText(file); }
+
+function exportCSV(){ if(!currentUser||!currentVideo) return; const V=store.users[currentUser].videos[currentVideo]; let csv='Name,Video,Device,Duration,Date,Views\n'; Object.keys(V.people).forEach(n=>{ Object.keys(V.people[n].daily).forEach(d=>{ csv+=`${n},"${V.people[n].videoLink||currentVideo}",${V.people[n].device||''},${V.people[n].duration||''},${d},${V.people[n].daily[d]}\n`; }); }); const b=new Blob([csv],{type:'text/csv'}); const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download=(currentVideo||'video')+'-views.csv'; a.click(); }
+
+// ----------------- Other features ------------------
+function pickRandom(){ if(!currentUser||!currentVideo) return; const V=store.users[currentUser].videos[currentVideo]; const keys=Object.keys(V.people); if(!keys.length) return alert('No people'); const r=keys[Math.floor(Math.random()*keys.length)]; alert('🎲 Random: '+r); }
+
+function resetToday(){ if(!currentUser||!currentVideo) return; const V=store.users[currentUser].videos[currentVideo]; const t=todayStr(); Object.values(V.people).forEach(p=> p.daily[t]=0); saveStore(); render(); log('Reset today'); }
+
+function cleanupArchive(){ if(!currentUser||!currentVideo) return; const V=store.users[currentUser].videos[currentVideo]; const cutoffDate = new Date(); cutoffDate.setDate(cutoffDate.getDate()-30); const cutoff = cutoffDate.toISOString().split('T')[0]; Object.keys(V.people).forEach(name=>{ const p=V.people[name]; const archive={}; Object.keys(p.daily).forEach(d=>{ if(d<cutoff){ archive[d]=p.daily[d]; delete p.daily[d]; } }); if(Object.keys(archive).length){ V.archive = V.archive || {}; V.archive[name] = V.archive[name] || {}; Object.assign(V.archive[name], archive); } }); saveStore(); render(); log('Archived old data'); }
+
+// ----------------- Theme / accent ------------------
+function setAccent(val, save=true){ document.documentElement.style.setProperty('--accent', val); if(save) localStorage.setItem('vve_accent', val); }
+function applyPreset(p){ const map={default:'#0d6efd',green:'#198754',red:'#dc3545',purple:'#6f42c1'}; setAccent(map[p]||'#0d6efd'); document.getElementById('accentColor').value = map[p]||'#0d6efd'; }
+
+function toggleDark(){ document.body.classList.toggle('dark'); const val=document.body.classList.contains('dark'); if(currentUser) store.users[currentUser].settings.dark = val; saveStore(); }
+
+// ----------------- Init on load ------------------
+window.addEventListener('load', ()=>{ init(); });
+
+</script>
+</body>
+</html>
